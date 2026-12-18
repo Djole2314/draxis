@@ -238,6 +238,7 @@
       const gate = document.getElementById("gateView");
       const dl = document.getElementById("downloadView");
       const dlLink = dl ? dl.querySelector("a.btn") : null;
+      const WORKER_URL = (new URLSearchParams(window.location.search).get("w") || "").replace(/\/+$/, "");
       const STORAGE_KEY = "draxis_used_dl_codes";
 
       function getUsedCodes() {
@@ -263,7 +264,47 @@
       async function tryUnlock() {
         const val = input.value.trim();
         if (!val) {
-          err.textContent = "Please enter the PC-... code from your host.";
+          err.textContent = "Please enter the 6-digit code or PC-... code from your host.";
+          return;
+        }
+        if (/^\d{6}$/.test(val)) {
+          if (getUsedCodes().indexOf(val) !== -1) {
+            err.textContent = "This code was already used to unlock download (1 code = 1 download).";
+            return;
+          }
+          if (!WORKER_URL) {
+            err.textContent = "Worker URL is not configured yet in index.html (use PC-... code or set WORKER_URL).";
+            return;
+          }
+          btn.disabled = true;
+          btn.textContent = "Verifying 6-digit code...";
+          err.textContent = "";
+          try {
+            const resp = await fetch(WORKER_URL + "/api/verify-download?pin=" + encodeURIComponent(val) + "&t=" + Date.now(), {
+              method: "GET",
+              cache: "no-store"
+            });
+            if (!resp.ok) {
+              if (resp.status === 403) markCodeUsed(val);
+              err.textContent = resp.status === 403
+                ? "This code was already used (1 code = 1 download)."
+                : "Invalid or expired 6-digit code.";
+              btn.disabled = false;
+              btn.textContent = "Unlock Download";
+              return;
+            }
+          } catch (e) {
+            err.textContent = "Could not reach relay server.";
+            btn.disabled = false;
+            btn.textContent = "Unlock Download";
+            return;
+          }
+          markCodeUsed(val);
+          btn.disabled = false;
+          btn.textContent = "Unlock Download";
+          err.textContent = "";
+          gate.classList.add("hidden");
+          dl.classList.remove("hidden");
           return;
         }
         const parsed = decodeOpaque(val);
