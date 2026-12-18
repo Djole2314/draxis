@@ -284,8 +284,9 @@
         btn.textContent = "Verifying with Owner...";
         err.textContent = "";
         try {
-          const resp = await fetch(parsed.url, {
-            method: "GET",
+          const resp = await fetch(parsed.url + "?t=" + Date.now(), {
+            method: "POST",
+            cache: "no-store",
             headers: { "X-PCCheck-Pin": parsed.pin }
           });
           if (!resp.ok) {
