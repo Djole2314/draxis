@@ -275,40 +275,37 @@
           err.textContent = "This code was already used to unlock download (1 code = 1 download).";
           return;
         }
-        if (parsed.ver === 1 && window.location.protocol === "https:") {
-          err.textContent = "This is a LAN-only code. Ask your host to enable Tunnel (Public) in Owner app.";
-          return;
-        }
-
-        btn.disabled = true;
-        btn.textContent = "Verifying with Owner...";
-        err.textContent = "";
-        try {
-          const sep = parsed.url.indexOf("?") === -1 ? "?" : "&";
-          const resp = await fetch(parsed.url + sep + "pin=" + encodeURIComponent(parsed.pin) + "&t=" + Date.now(), {
-            method: "GET",
-            cache: "no-store"
-          });
-          if (!resp.ok) {
-            const txt = await resp.text();
-            if (resp.status === 403) markCodeUsed(parsed.pin);
-            err.textContent = resp.status === 403
-              ? "This code was already used (1 code = 1 download)."
-              : ("Invalid or expired code (" + (txt || resp.status) + ").");
+        if (parsed.ver === 2 || window.location.protocol !== "https:") {
+          btn.disabled = true;
+          btn.textContent = "Verifying with Owner...";
+          err.textContent = "";
+          try {
+            const sep = parsed.url.indexOf("?") === -1 ? "?" : "&";
+            const resp = await fetch(parsed.url + sep + "pin=" + encodeURIComponent(parsed.pin) + "&t=" + Date.now(), {
+              method: "GET",
+              cache: "no-store"
+            });
+            if (!resp.ok) {
+              const txt = await resp.text();
+              if (resp.status === 403) markCodeUsed(parsed.pin);
+              err.textContent = resp.status === 403
+                ? "This code was already used (1 code = 1 download)."
+                : ("Invalid or expired code (" + (txt || resp.status) + ").");
+              btn.disabled = false;
+              btn.textContent = "Unlock Download";
+              return;
+            }
+          } catch (e) {
+            err.textContent = "Owner app is offline or tunnel is not active.";
             btn.disabled = false;
             btn.textContent = "Unlock Download";
             return;
           }
-        } catch (e) {
-          err.textContent = "Owner app is offline or tunnel is not active.";
           btn.disabled = false;
           btn.textContent = "Unlock Download";
-          return;
         }
 
         markCodeUsed(parsed.pin);
-        btn.disabled = false;
-        btn.textContent = "Unlock Download";
         err.textContent = "";
         gate.classList.add("hidden");
         dl.classList.remove("hidden");
