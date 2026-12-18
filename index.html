@@ -178,14 +178,14 @@
       const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
       function decodeOpaque(raw) {
         let s = raw.trim();
-        if (!/^pc-/i.test(s)) return false;
+        if (!/^pc-/i.test(s)) return null;
         s = s.slice(2).replace(/[-\s]/g, "").toUpperCase();
-        if (s.length < 10) return false;
+        if (s.length < 10) return null;
         const out = [];
         let val = 0, valb = -8;
         for (let i = 0; i < s.length; i++) {
           const d = B32.indexOf(s[i]);
-          if (d < 0) return false;
+          if (d < 0) return null;
           val = (val << 5) | d;
           valb += 5;
           if (valb >= 0) {
@@ -193,7 +193,7 @@
             valb -= 8;
           }
         }
-        if (out.length < 5) return false;
+        if (out.length < 5) return null;
         const ver = out[0];
         const salt = out[1] | (out[2] << 8);
         let state = (Math.imul(salt, 747796405) + 2891336453) >>> 0;
@@ -202,28 +202,32 @@
           out[i] ^= (state >>> 16) & 0xFF;
         }
         if (ver === 0x01) {
-          if (out.length < 10) return false;
+          if (out.length < 10) return null;
           const pinLen = out[9];
-          if (pinLen !== 6 || 10 + pinLen !== out.length) return false;
+          if (pinLen !== 6 || 10 + pinLen !== out.length) return null;
+          let pin = "";
           for (let i = 10; i < 16; i++) {
-            if (out[i] < 48 || out[i] > 57) return false;
+            if (out[i] < 48 || out[i] > 57) return null;
+            pin += String.fromCharCode(out[i]);
           }
-          return true;
+          return { ver: 1, pin: pin, url: null };
         }
         if (ver === 0x02) {
-          if (out.length < 12) return false;
+          if (out.length < 12) return null;
           const pinLen = out[3];
-          if (pinLen !== 6 || 4 + pinLen >= out.length) return false;
+          if (pinLen !== 6 || 4 + pinLen >= out.length) return null;
+          let pin = "";
           for (let i = 4; i < 10; i++) {
-            if (out[i] < 48 || out[i] > 57) return false;
+            if (out[i] < 48 || out[i] > 57) return null;
+            pin += String.fromCharCode(out[i]);
           }
-          return true;
+          let slug = "";
+          for (let i = 10; i < out.length; i++) {
+            slug += String.fromCharCode(out[i]);
+          }
+          return { ver: 2, pin: pin, url: "https://" + slug + ".trycloudflare.com/api/verify-download" };
         }
-        return false;
-      }
-
-      function isValidCode(raw) {
-        return decodeOpaque(raw.trim());
+        return null;
       }
 
       const input = document.getElementById("codeInput");
@@ -232,15 +236,43 @@
       const gate = document.getElementById("gateView");
       const dl = document.getElementById("downloadView");
 
-      function tryUnlock() {
+      async function tryUnlock() {
         const val = input.value.trim();
         if (!val) {
-          err.textContent = "Please enter the code from your host.";
+          err.textContent = "Please enter the PC-... code from your host.";
           return;
         }
-        if (!isValidCode(val)) {
-          err.textContent = "Invalid session code. Paste the full PC-... code from your host.";
+        const parsed = decodeOpaque(val);
+        if (!parsed) {
+          err.textContent = "Invalid code. Paste the full PC-... code from your host.";
           return;
+        }
+        if (parsed.ver === 2 && parsed.url) {
+          btn.disabled = true;
+          btn.textContent = "Verifying with Owner...";
+          err.textContent = "";
+          try {
+            const resp = await fetch(parsed.url, {
+              method: "GET",
+              headers: { "X-PCCheck-Pin": parsed.pin }
+            });
+            if (!resp.ok) {
+              const txt = await resp.text();
+              err.textContent = resp.status === 403
+                ? "This code was already used (1 code = 1 scan)."
+                : ("Invalid or expired code (" + (txt || resp.status) + ").");
+              btn.disabled = false;
+              btn.textContent = "Unlock Download";
+              return;
+            }
+          } catch (e) {
+            err.textContent = "Owner app is offline or tunnel is not active.";
+            btn.disabled = false;
+            btn.textContent = "Unlock Download";
+            return;
+          }
+          btn.disabled = false;
+          btn.textContent = "Unlock Download";
         }
         err.textContent = "";
         gate.classList.add("hidden");
