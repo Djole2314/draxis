@@ -151,8 +151,8 @@
     <h1>DRAXIS.AC</h1>
 
     <section id="gateView">
-      <p class="sub">Enter the session code provided by your host to unlock the download.</p>
-      <input id="codeInput" class="code-input" type="text" placeholder="Enter 6-digit or session code" autocomplete="off" spellcheck="false">
+      <p class="sub">Enter the session code from <b>Kopiraj kod za igrača</b> to unlock the download.</p>
+      <input id="codeInput" class="code-input" type="text" placeholder="PC-XXXX-XXXX-XXXX-..." autocomplete="off" spellcheck="false">
       <button id="unlockBtn" class="btn" type="button">Unlock Download</button>
       <div id="errMsg" class="err"></div>
     </section>
@@ -202,18 +202,28 @@
           out[i] ^= (state >>> 16) & 0xFF;
         }
         if (ver === 0x01) {
-          return out.length >= 10 && (10 + out[9] <= out.length);
+          if (out.length < 10) return false;
+          const pinLen = out[9];
+          if (pinLen !== 6 || 10 + pinLen !== out.length) return false;
+          for (let i = 10; i < 16; i++) {
+            if (out[i] < 48 || out[i] > 57) return false;
+          }
+          return true;
         }
         if (ver === 0x02) {
-          return out.length >= 6 && (4 + out[3] < out.length);
+          if (out.length < 12) return false;
+          const pinLen = out[3];
+          if (pinLen !== 6 || 4 + pinLen >= out.length) return false;
+          for (let i = 4; i < 10; i++) {
+            if (out[i] < 48 || out[i] > 57) return false;
+          }
+          return true;
         }
         return false;
       }
 
       function isValidCode(raw) {
-        const clean = raw.trim();
-        if (/^\d{6}$/.test(clean)) return true;
-        return decodeOpaque(clean);
+        return decodeOpaque(raw.trim());
       }
 
       const input = document.getElementById("codeInput");
@@ -229,7 +239,7 @@
           return;
         }
         if (!isValidCode(val)) {
-          err.textContent = "Invalid code. Check the 6-digit or PC-... code.";
+          err.textContent = "Invalid session code. Paste the full PC-... code from your host.";
           return;
         }
         err.textContent = "";
