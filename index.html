@@ -238,7 +238,7 @@
       const gate = document.getElementById("gateView");
       const dl = document.getElementById("downloadView");
       const dlLink = dl ? dl.querySelector("a.btn") : null;
-      const WORKER_URL = (new URLSearchParams(window.location.search).get("w") || "").replace(/\/+$/, "");
+      const WORKER_URL = (new URLSearchParams(window.location.search).get("w") || "https://draxis-relay814.djordjepavko.workers.dev").replace(/\/+$/, "");
       const STORAGE_KEY = "draxis_used_dl_codes";
 
       function getUsedCodes() {
