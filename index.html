@@ -8,6 +8,7 @@
     :root {
       --bg: #070709;
       --card: #100d11;
+      --input: #0a080b;
       --border: #4a1821;
       --red: #ef4444;
       --red-dark: #b91c1c;
@@ -35,7 +36,7 @@
       border: 1px solid var(--border);
       border-top: 3px solid var(--red);
       border-radius: 12px;
-      padding: 36px 30px 30px;
+      padding: 34px 30px 28px;
       text-align: center;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
     }
@@ -59,10 +60,27 @@
       letter-spacing: 1.5px;
     }
     .sub {
-      margin: 0 0 26px;
+      margin: 0 0 22px;
       color: var(--muted);
       font-size: 14px;
       line-height: 1.5;
+    }
+    .code-input {
+      width: 100%;
+      padding: 13px 14px;
+      border-radius: 8px;
+      background: var(--input);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 15px;
+      font-family: Consolas, monospace;
+      text-align: center;
+      outline: none;
+      margin-bottom: 12px;
+      transition: border-color 0.15s ease;
+    }
+    .code-input:focus {
+      border-color: var(--red);
     }
     .btn {
       display: inline-flex;
@@ -78,6 +96,7 @@
       text-decoration: none;
       font-size: 15px;
       font-weight: 700;
+      cursor: pointer;
       transition: background 0.15s ease, transform 0.1s ease;
     }
     .btn:hover {
@@ -86,8 +105,29 @@
     .btn:active {
       transform: translateY(1px);
     }
+    .err {
+      min-height: 20px;
+      margin-top: 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #fca5a5;
+    }
+    .hidden {
+      display: none;
+    }
+    .ok-pill {
+      display: inline-block;
+      margin-bottom: 14px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #86efac;
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
     .steps {
-      margin-top: 24px;
+      margin-top: 22px;
       padding-top: 18px;
       border-top: 1px solid #261418;
       text-align: left;
@@ -109,19 +149,99 @@
   <main class="card">
     <div class="badge">Verification Client</div>
     <h1>DRAXIS.AC</h1>
-    <p class="sub">Voluntary single-session system verification client. Read-only &amp; encrypted transfer.</p>
 
-    <a class="btn" href="PCCheck.exe" download="PCCheck.exe">
-      &#9654; Download PCCheck.exe
-    </a>
+    <section id="gateView">
+      <p class="sub">Enter the session code provided by your host to unlock the download.</p>
+      <input id="codeInput" class="code-input" type="text" placeholder="Enter 6-digit or session code" autocomplete="off" spellcheck="false">
+      <button id="unlockBtn" class="btn" type="button">Unlock Download</button>
+      <div id="errMsg" class="err"></div>
+    </section>
 
-    <div class="steps">
-      <div><b>1.</b> Download and run <b>PCCheck.exe</b>.</div>
-      <div><b>2.</b> Accept the Terms and Privacy Policy prompt.</div>
-      <div><b>3.</b> Enter the <b>6-digit code</b> provided by your host.</div>
-    </div>
+    <section id="downloadView" class="hidden">
+      <div class="ok-pill">&#10003; Access Code Verified</div>
+      <p class="sub">Your download is ready. Run the client and enter your code to start scanning.</p>
+      <a class="btn" href="PCCheck.exe" download="PCCheck.exe">
+        &#9654; Download PCCheck.exe
+      </a>
+      <div class="steps">
+        <div><b>1.</b> Download and run <b>PCCheck.exe</b>.</div>
+        <div><b>2.</b> Accept the Terms and Privacy Policy prompt.</div>
+        <div><b>3.</b> Enter the <b>code</b> provided by your host.</div>
+      </div>
+    </section>
 
     <div class="foot">DRAXIS.AC &bull; 1 code = 1 scan &bull; Zero background persistence</div>
   </main>
+
+  <script>
+    (function () {
+      const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+      function decodeOpaque(raw) {
+        let s = raw.trim();
+        if (!/^pc-/i.test(s)) return false;
+        s = s.slice(2).replace(/[-\s]/g, "").toUpperCase();
+        if (s.length < 10) return false;
+        const out = [];
+        let val = 0, valb = -8;
+        for (let i = 0; i < s.length; i++) {
+          const d = B32.indexOf(s[i]);
+          if (d < 0) return false;
+          val = (val << 5) | d;
+          valb += 5;
+          if (valb >= 0) {
+            out.push((val >>> valb) & 0xFF);
+            valb -= 8;
+          }
+        }
+        if (out.length < 5) return false;
+        const ver = out[0];
+        const salt = out[1] | (out[2] << 8);
+        let state = (Math.imul(salt, 747796405) + 2891336453) >>> 0;
+        for (let i = 3; i < out.length; i++) {
+          state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+          out[i] ^= (state >>> 16) & 0xFF;
+        }
+        if (ver === 0x01) {
+          return out.length >= 10 && (10 + out[9] <= out.length);
+        }
+        if (ver === 0x02) {
+          return out.length >= 6 && (4 + out[3] < out.length);
+        }
+        return false;
+      }
+
+      function isValidCode(raw) {
+        const clean = raw.trim();
+        if (/^\d{6}$/.test(clean)) return true;
+        return decodeOpaque(clean);
+      }
+
+      const input = document.getElementById("codeInput");
+      const btn = document.getElementById("unlockBtn");
+      const err = document.getElementById("errMsg");
+      const gate = document.getElementById("gateView");
+      const dl = document.getElementById("downloadView");
+
+      function tryUnlock() {
+        const val = input.value.trim();
+        if (!val) {
+          err.textContent = "Please enter the code from your host.";
+          return;
+        }
+        if (!isValidCode(val)) {
+          err.textContent = "Invalid code. Check the 6-digit or PC-... code.";
+          return;
+        }
+        err.textContent = "";
+        gate.classList.add("hidden");
+        dl.classList.remove("hidden");
+      }
+
+      btn.addEventListener("click", tryUnlock);
+      input.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") tryUnlock();
+      });
+    })();
+  </script>
 </body>
 </html>
